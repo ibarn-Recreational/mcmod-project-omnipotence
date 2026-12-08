@@ -3,18 +3,17 @@ package com.ibarnstormer.projectomnipotence.mixin;
 import com.ibarnstormer.projectomnipotence.config.POPlayerConfig;
 import com.ibarnstormer.projectomnipotence.utils.POUtils;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import org.spongepowered.asm.mixin.Final;
+import net.minecraft.commands.arguments.IntegerArgument;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.Objects;
+
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -31,46 +30,42 @@ import static net.minecraft.commands.Commands.*;
 @Mixin(Commands.class)
 public abstract class CommandsMixin {
 
-    @Shadow
-    @Final
-    private CommandDispatcher<CommandSourceStack> dispatcher;
-
     @Unique
     private static final PermissionCheck PERMISSION_CHECK = new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER);
 
-    @Inject(at = @At(value = "INVOKE", target = "Lcom/mojang/brigadier/CommandDispatcher;setConsumer(Lcom/mojang/brigadier/ResultConsumer;)V"), method = "<init>")
-    private void commandManager$init(Commands.CommandSelection environment, CommandBuildContext registryAccess, CallbackInfo ci) {
-        this.dispatcher.register(literal("projectOmnipotence")
+    @Inject(method = "registerVanillaCommands", at = @At("TAIL"))
+    private static void commandManager$init(CommandDispatcher<CommandSourceStack> dispatcher, CommandSelection commandSelection, CommandBuildContext context, CallbackInfo ci) {
+        dispatcher.register(literal("projectOmnipotence")
                 .then(literal("checkEntitiesEnlightened")
-                        .executes(this::getEEStatistics))
+                        .executes(CommandsMixin::getEEStatistics))
                 .then(literal("clearEnlightened")
                         .requires(Commands.hasPermission(PERMISSION_CHECK))
                         .then(argument("target", EntityArgument.entity())
-                            .executes(this::clearEnlightened)))
+                            .executes(CommandsMixin::clearEnlightened)))
                 .then(literal("entitiesEnlightened")
                         .requires(Commands.hasPermission(PERMISSION_CHECK))
                         .then(literal("get")
                                 .then(argument("target", EntityArgument.player())
-                                    .executes(this::outputEntitiesEnlightened)))
+                                    .executes(CommandsMixin::outputEntitiesEnlightened)))
                         .then(literal("set")
                             .then(argument("target", EntityArgument.player())
-                            .then(argument("amount", IntegerArgumentType.integer())
-                                .executes(this::setEntitiesEnlightened)))))
+                            .then(argument("amount", IntegerArgument.integer(0))
+                                .executes(CommandsMixin::setEntitiesEnlightened)))))
                 .then(literal("setEnlightened")
                         .requires(Commands.hasPermission(PERMISSION_CHECK))
                         .then(argument("target", EntityArgument.entity())
-                            .executes(this::setEnlightened))));
+                            .executes(CommandsMixin::setEnlightened))));
     }
 
     @Unique
-    private int getEEStatistics(CommandContext<CommandSourceStack> context) {
+    private static int getEEStatistics(CommandContext<CommandSourceStack> context) {
         int score = POUtils.getEntitiesEnlightened(Objects.requireNonNull(context.getSource().getPlayer()));
         context.getSource().sendSuccess(() -> Component.literal("§eYou've enlightened " + score + " entities."), false);
         return 1;
     }
 
     @Unique
-    private int outputEntitiesEnlightened(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+    private static int outputEntitiesEnlightened(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         Player target = EntityArgument.getPlayer(context, "target");
         int score = POUtils.getEntitiesEnlightened(target);
         context.getSource().sendSuccess(() -> Component.literal(target.getScoreboardName() + " enlightened " + score + " entities."), false);
@@ -78,7 +73,7 @@ public abstract class CommandsMixin {
     }
 
     @Unique
-    private int setEntitiesEnlightened(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+    private static int setEntitiesEnlightened(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         Player player = EntityArgument.getPlayer(context, "target");
         POUtils.setEntitiesEnlightened(player, context.getArgument("amount", Integer.class));
         context.getSource().sendSuccess(() -> Component.literal("Set entities enlightened for " + player.getScoreboardName() + " to " + POUtils.getEntitiesEnlightened(player) + "."), true);
@@ -86,7 +81,7 @@ public abstract class CommandsMixin {
     }
 
     @Unique
-    private int setEnlightened(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+    private static int setEnlightened(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         Entity target = EntityArgument.getEntity(context, "target");
         boolean isPlayer = target instanceof Player;
         if(!isPlayer) {
@@ -113,7 +108,7 @@ public abstract class CommandsMixin {
     }
 
     @Unique
-    private int clearEnlightened(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+    private static int clearEnlightened(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         Entity target = EntityArgument.getEntity(context, "target");
         boolean isPlayer = target instanceof Player;
         boolean failure = false;
